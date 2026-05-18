@@ -1,70 +1,72 @@
-# Provisionamento de EC2 — Docker + GitHub Self-Hosted Runners + Disco /app
+# EC2 Provisioning — Docker + GitHub Self-Hosted Runners + /app Disk
 
-Conjunto de scripts para preparar uma instância **Amazon Linux (2 ou 2023)**
-para rodar **GitHub Actions self-hosted runners** com Docker e um disco EBS
-dedicado montado em `/app`.
+📖 **English** | [Português (pt-BR)](README.pt-BR.md)
 
-> Use sempre os arquivos **`_v2`**. Os arquivos sem sufixo são os originais,
-> mantidos apenas para referência/histórico e **não** devem ser usados
-> (têm bugs conhecidos — ver seção "Por que \_v2").
+Set of scripts to prepare an **Amazon Linux (2 or 2023)** instance to run
+**GitHub Actions self-hosted runners** with Docker and a dedicated EBS volume
+mounted at `/app`.
 
-| Script | Função | Como rodar |
+> Always use the **`_v2`** files. The non-suffixed originals are kept for
+> reference/history only and **must not** be used (they have known bugs — see
+> "Why \_v2").
+
+| Script | Purpose | How to run |
 |---|---|---|
-| `install_docker_v2.sh` | Instala Docker + Docker Compose; coloca `ec2-user` e `github-runner` no grupo `docker` | `bash install_docker_v2.sh` (como **ec2-user**) |
-| `install_github_runner_v2.sh` | Instala/Adiciona/Remove runners self-hosted (multi-instância) | `bash install_github_runner_v2.sh` (como **ec2-user**) |
-| `mount_ebs_app_v2.sh` | Cria PV/VG/LV (LVM), formata e monta um EBS em `/app` com persistência | `sudo bash mount_ebs_app_v2.sh [/dev/xxx]` |
+| `install_docker_v2.sh` | Installs Docker + Docker Compose; puts `ec2-user` and `github-runner` in the `docker` group | `bash install_docker_v2.sh` (as **ec2-user**) |
+| `install_github_runner_v2.sh` | Installs/Adds/Removes self-hosted runners (multi-instance) | `bash install_github_runner_v2.sh` (as **ec2-user**) |
+| `mount_ebs_app_v2.sh` | Creates PV/VG/LV (LVM), formats and mounts an EBS volume at `/app` with persistence | `sudo bash mount_ebs_app_v2.sh [/dev/xxx]` |
 
 ---
 
-## Pré-requisitos
+## Prerequisites
 
-- Instância **Amazon Linux 2** ou **Amazon Linux 2023** (x86_64 ou arm64/Graviton).
-- Logado como **`ec2-user`** com `sudo` disponível.
-- Saída de internet para `github.com` e `api.github.com`.
-- Para o runner: **URL da organização** e um **token de registro** do GitHub
-  (GitHub → Settings → Actions → Runners → *New runner*; o token expira em ~1h).
-- Para o `/app`: um **volume EBS adicional** já anexado à instância (ex: `/dev/xvdf`
-  ou `/dev/nvme1n1`), **vazio**.
+- **Amazon Linux 2** or **Amazon Linux 2023** instance (x86_64 or arm64/Graviton).
+- Logged in as **`ec2-user`** with `sudo` available.
+- Outbound internet access to `github.com` and `api.github.com`.
+- For the runner: a GitHub **organization URL** and a **registration token**
+  (GitHub → Settings → Actions → Runners → *New runner*; token expires in ~1h).
+- For `/app`: an extra **EBS volume** already attached to the instance
+  (e.g. `/dev/xvdf` or `/dev/nvme1n1`), **empty**.
 
 ---
 
-## Ordem recomendada de execução
+## Recommended execution order
 
 ```
-1) mount_ebs_app_v2.sh        # opcional, se for usar /app para os jobs
+1) mount_ebs_app_v2.sh        # optional, if /app will hold the jobs' data
 2) install_docker_v2.sh
 3) install_github_runner_v2.sh
 ```
 
-Por que essa ordem: o `install_docker_v2.sh` cria o usuário `github-runner`
-(se ainda não existir) e o coloca no grupo `docker`. Quando o runner sobe
-depois, já tem acesso ao `docker.sock`.
+Why this order: `install_docker_v2.sh` creates the `github-runner` user (if it
+doesn't exist yet) and adds it to the `docker` group. When the runner comes up
+later it already has access to `docker.sock`.
 
-**A ordem não é obrigatória** — os scripts se protegem mutuamente:
-- Se o Docker rodar **depois** do runner, ele adiciona o `github-runner` ao
-  grupo `docker` **e reinicia** os serviços `github-runner-*` para aplicar.
-- Se o runner rodar **depois** do Docker, ele se autoinclui no grupo `docker`
-  e ainda declara `SupplementaryGroups=docker` no serviço systemd.
+**The order is not mandatory** — the scripts protect each other:
+- If Docker runs **after** the runner, it adds `github-runner` to the `docker`
+  group **and restarts** the `github-runner-*` services to apply it.
+- If the runner runs **after** Docker, it adds itself to the `docker` group and
+  also declares `SupplementaryGroups=docker` in the systemd service.
 
 ---
 
-## 1. `mount_ebs_app_v2.sh` — disco EBS em /app
+## 1. `mount_ebs_app_v2.sh` — EBS volume at /app
 
 ```bash
-sudo bash mount_ebs_app_v2.sh            # lista discos vazios/seguros
-sudo bash mount_ebs_app_v2.sh /dev/xvdf  # ou informe o device direto
+sudo bash mount_ebs_app_v2.sh            # lists empty/safe disks
+sudo bash mount_ebs_app_v2.sh /dev/xvdf  # or pass the device directly
 ```
 
-O que faz: instala `lvm2`/`xfsprogs` se faltar → cria PV → VG `vg_app` →
-LV `lv_app` (100% do espaço) → formata `xfs` → monta em `/app` → adiciona ao
-`/etc/fstab` (`nofail`) e **valida remontando pelo mountpoint** (com rollback
-do fstab se falhar).
+What it does: installs `lvm2`/`xfsprogs` if missing → creates PV → VG `vg_app`
+→ LV `lv_app` (100% of the space) → formats `xfs` → mounts at `/app` → adds it
+to `/etc/fstab` (`nofail`) and **validates by remounting via the mountpoint**
+(rolling back fstab if it fails).
 
-Proteções de segurança:
-- O **disco do sistema operacional** nunca aparece na lista e é **bloqueado**.
-- Discos **montados** ou **com partições** não são listados; usá-los exige
-  digitar o caminho exato do device para confirmar.
-- Idempotente: rodar de novo no mesmo disco reaproveita PV/VG/LV/FS/fstab.
+Safety guards:
+- The **OS disk** never appears in the list and is **blocked**.
+- **Mounted** disks or disks **with partitions** are not listed; using them
+  requires typing the exact device path to confirm.
+- Idempotent: re-running on the same disk reuses PV/VG/LV/FS/fstab.
 
 ---
 
@@ -74,80 +76,79 @@ Proteções de segurança:
 bash install_docker_v2.sh
 ```
 
-O que faz: detecta AL2/AL2023, instala Docker pelo gerenciador correto,
-instala o plugin **Docker Compose** (versão fixada, arquitetura detectada
-automaticamente x86_64/arm64), habilita/inicia o serviço, e **garante** que
-`ec2-user` e `github-runner` estejam no grupo `docker` (criando o usuário
-`github-runner` se necessário e reiniciando runners ativos).
+What it does: detects AL2/AL2023, installs Docker via the correct package
+manager, installs the **Docker Compose** plugin (pinned version, architecture
+auto-detected x86_64/arm64), enables/starts the service, and **guarantees**
+`ec2-user` and `github-runner` are in the `docker` group (creating the
+`github-runner` user if needed and restarting active runners).
 
-> Após a primeira execução, para usar `docker` sem `sudo` na sessão atual:
-> `newgrp docker` ou logout/login.
+> After the first run, to use `docker` without `sudo` in the current session:
+> `newgrp docker` or log out/in.
 
 ---
 
-## 3. `install_github_runner_v2.sh` — runners self-hosted
+## 3. `install_github_runner_v2.sh` — self-hosted runners
 
 ```bash
 bash install_github_runner_v2.sh
 ```
 
-Menu interativo:
+Interactive menu:
 
-| Opção | Ação |
+| Option | Action |
 |---|---|
-| **1) Instalar** | Provisiona do zero. Pergunta org URL, token, diretório base, **quantas instâncias**, prefixo, labels e grupo. Baixa **sempre a última versão** do runner (API do GitHub; fallback fixo se a API falhar). |
-| **2) Adicionar instâncias** | Lista os runners já rodando e pergunta **quantos novos** adicionar. Continua a numeração sem colidir (`<prefixo>-runner-N`). |
-| **3) Remover** | Para o serviço → desabilita → remove o unit → desregistra no GitHub (precisa de um token de remoção) → apaga o diretório. Permite remover todos ou selecionar. |
-| **4) Listar** | Mostra os serviços `github-runner-*` com estado `active/enabled`. |
+| **1) Install** | Provisions from scratch. Asks for org URL, token, base directory, **how many instances**, prefix, labels and group. Downloads **always the latest** runner version (GitHub API; fixed fallback if the API fails). |
+| **2) Add instances** | Lists the running runners and asks **how many new ones** to add. Continues the numbering without collisions (`<prefix>-runner-N`). |
+| **3) Remove** | Stops the service → disables → removes the unit → deregisters from GitHub (needs a removal token) → deletes the directory. Allows removing all or selecting. |
+| **4) List** | Shows the `github-runner-*` services with `active/enabled` state. |
 
-Detalhes:
-- O runner roda como o usuário **`github-runner`** (nunca root).
-- Cada instância vira um serviço systemd `github-runner-<prefixo>-runner-<N>`.
-- Diretório base default: `/home/github-runner/github-runners`
-  (informe **o mesmo** base nas opções 2 e 3 se tiver customizado na 1).
-- O token de registro do GitHub vale ~1h e é reutilizável para várias
-  instâncias dentro desse período.
+Details:
+- The runner runs as the **`github-runner`** user (never root).
+- Each instance becomes a systemd service `github-runner-<prefix>-runner-<N>`.
+- Default base directory: `/home/github-runner/github-runners`
+  (pass the **same** base in options 2 and 3 if you customized it in option 1).
+- The GitHub registration token lasts ~1h and can be reused for several
+  instances within that window.
 
-### Comandos úteis (pós-instalação)
+### Useful commands (post-install)
 
 ```bash
-systemctl status  github-runner-<nome>
-sudo systemctl restart github-runner-<nome>
-journalctl -u github-runner-<nome> -f
+systemctl status  github-runner-<name>
+sudo systemctl restart github-runner-<name>
+journalctl -u github-runner-<name> -f
 sudo su - github-runner
 ```
 
 ---
 
-## ⚠️ Nota de segurança importante
+## ⚠️ Important security note
 
-O usuário `github-runner` recebe **`sudo NOPASSWD:ALL`** e entra no grupo
-**`docker`**. Na prática isso equivale a **root** para qualquer job que rode
-no runner. É aceitável para runners de repositórios/organização **confiáveis**,
-mas é **risco crítico** se algum dia rodar workflow de Pull Request de
-repositório público/externo. Reveja o `sudoers` (`/etc/sudoers.d/github-runner`)
-restringindo comandos caso esse cenário se aplique.
+The `github-runner` user is granted **`sudo NOPASSWD:ALL`** and is added to the
+**`docker`** group. In practice this is equivalent to **root** for any job that
+runs on the runner. This is acceptable for **trusted** repos/organization
+runners, but it is a **critical risk** if it ever runs Pull Request workflows
+from public/external repositories. Review the sudoers file
+(`/etc/sudoers.d/github-runner`) restricting commands if that scenario applies.
 
 ---
 
-## Por que `_v2` (resumo das correções sobre os originais)
+## Why `_v2` (summary of fixes over the originals)
 
-**Docker:** detecção de arquitetura para o Compose (não quebra mais em
-Graviton); leitura segura do `/etc/os-release` sob `set -u`; passou a
-**garantir** o `github-runner` no grupo `docker` independente da ordem.
+**Docker:** architecture detection for Compose (no longer breaks on Graviton);
+safe `/etc/os-release` read under `set -u`; now **guarantees** `github-runner`
+in the `docker` group regardless of order.
 
-**Runner:** versão resolvida dinamicamente (sempre a mais nova);
-`KillMode=mixed` (não deixa `Runner.Listener` órfão no stop/restart);
-detecção de arquitetura; `sudo -H`; expansão de array segura no bash 4.2
-(AL2); **novo menu "Adicionar instâncias"**; integração automática com o
-grupo `docker`.
+**Runner:** version resolved dynamically (always the newest);
+`KillMode=mixed` (no orphaned `Runner.Listener` on stop/restart); architecture
+detection; `sudo -H`; safe array expansion on bash 4.2 (AL2); **new "Add
+instances" menu**; automatic integration with the `docker` group.
 
-**Mount EBS:** o disco do SO/discos em uso não são mais oferecidos
-(evita destruir a instância); a persistência do `/etc/fstab` é **validada
-de fato** (com rollback); `udevadm settle` evita corrida ao formatar;
-instala `xfsprogs`; idempotência do fstab robusta (ignora comentários).
+**EBS mount:** the OS disk / in-use disks are no longer offered (avoids
+destroying the instance); `/etc/fstab` persistence is **actually validated**
+(with rollback); `udevadm settle` avoids a race when formatting; installs
+`xfsprogs`; robust fstab idempotency (ignores comments).
 
-> Os `_v2` foram validados com `bash -n` e smoke tests das partes puras
-> (parser de versão, cálculo de índice, idempotência do fstab). Os fluxos
-> que dependem de `sudo`/`systemd`/`lvm` precisam ser testados numa EC2 real
-> antes de promover para produção.
+> The `_v2` scripts were validated with `bash -n` and smoke tests of the pure
+> parts (version parser, index calculation, fstab idempotency). Flows that
+> depend on `sudo`/`systemd`/`lvm` must be tested on a real EC2 instance
+> before promoting to production.
