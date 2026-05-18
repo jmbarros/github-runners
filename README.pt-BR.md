@@ -8,7 +8,7 @@ dedicado montado em `/app`.
 
 > Use sempre os arquivos **`_v2`**. Os arquivos sem sufixo são os originais,
 > mantidos apenas para referência/histórico e **não** devem ser usados
-> (têm bugs conhecidos — ver seção "Por que \_v2").
+> (têm bugs conhecidos).
 
 | Script | Função | Como rodar |
 |---|---|---|
@@ -129,27 +129,3 @@ no runner. É aceitável para runners de repositórios/organização **confiáve
 mas é **risco crítico** se algum dia rodar workflow de Pull Request de
 repositório público/externo. Reveja o `sudoers` (`/etc/sudoers.d/github-runner`)
 restringindo comandos caso esse cenário se aplique.
-
----
-
-## Por que `_v2` (resumo das correções sobre os originais)
-
-**Docker:** detecção de arquitetura para o Compose (não quebra mais em
-Graviton); leitura segura do `/etc/os-release` sob `set -u`; passou a
-**garantir** o `github-runner` no grupo `docker` independente da ordem.
-
-**Runner:** versão resolvida dinamicamente (sempre a mais nova);
-`KillMode=mixed` (não deixa `Runner.Listener` órfão no stop/restart);
-detecção de arquitetura; `sudo -H`; expansão de array segura no bash 4.2
-(AL2); **novo menu "Adicionar instâncias"**; integração automática com o
-grupo `docker`.
-
-**Mount EBS:** o disco do SO/discos em uso não são mais oferecidos
-(evita destruir a instância); a persistência do `/etc/fstab` é **validada
-de fato** (com rollback); `udevadm settle` evita corrida ao formatar;
-instala `xfsprogs`; idempotência do fstab robusta (ignora comentários).
-
-> Os `_v2` foram validados com `bash -n` e smoke tests das partes puras
-> (parser de versão, cálculo de índice, idempotência do fstab). Os fluxos
-> que dependem de `sudo`/`systemd`/`lvm` precisam ser testados numa EC2 real
-> antes de promover para produção.

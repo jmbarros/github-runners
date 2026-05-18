@@ -7,8 +7,7 @@ Set of scripts to prepare an **Amazon Linux (2 or 2023)** instance to run
 mounted at `/app`.
 
 > Always use the **`_v2`** files. The non-suffixed originals are kept for
-> reference/history only and **must not** be used (they have known bugs — see
-> "Why \_v2").
+> reference/history only and **must not** be used (they have known bugs).
 
 | Script | Purpose | How to run |
 |---|---|---|
@@ -129,26 +128,3 @@ runs on the runner. This is acceptable for **trusted** repos/organization
 runners, but it is a **critical risk** if it ever runs Pull Request workflows
 from public/external repositories. Review the sudoers file
 (`/etc/sudoers.d/github-runner`) restricting commands if that scenario applies.
-
----
-
-## Why `_v2` (summary of fixes over the originals)
-
-**Docker:** architecture detection for Compose (no longer breaks on Graviton);
-safe `/etc/os-release` read under `set -u`; now **guarantees** `github-runner`
-in the `docker` group regardless of order.
-
-**Runner:** version resolved dynamically (always the newest);
-`KillMode=mixed` (no orphaned `Runner.Listener` on stop/restart); architecture
-detection; `sudo -H`; safe array expansion on bash 4.2 (AL2); **new "Add
-instances" menu**; automatic integration with the `docker` group.
-
-**EBS mount:** the OS disk / in-use disks are no longer offered (avoids
-destroying the instance); `/etc/fstab` persistence is **actually validated**
-(with rollback); `udevadm settle` avoids a race when formatting; installs
-`xfsprogs`; robust fstab idempotency (ignores comments).
-
-> The `_v2` scripts were validated with `bash -n` and smoke tests of the pure
-> parts (version parser, index calculation, fstab idempotency). Flows that
-> depend on `sudo`/`systemd`/`lvm` must be tested on a real EC2 instance
-> before promoting to production.
