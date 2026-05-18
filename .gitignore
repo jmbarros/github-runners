@@ -1,0 +1,40 @@
+# --- Versões antigas / arquivadas (não versionar) ---
+.old/
+
+# --- Segredos / credenciais (NUNCA commitar) ---
+*.pem
+*.key
+*.token
+*token*
+.env
+.env.*
+*credentials*
+.runner
+.credentials
+.credentials_rsaparams
+
+# --- Backups e temporários ---
+*.bak
+*.bak.*
+*.tmp
+*.swp
+*~
+fstab.bak.*
+
+# --- Artefatos baixados em runtime ---
+actions-runner-*.tar.gz
+docker-compose-linux-*
+
+# --- Logs ---
+*.log
+logs/
+
+# --- Sistema operacional ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Editores / IDEs ---
+.vscode/
+.idea/
+*.code-workspace

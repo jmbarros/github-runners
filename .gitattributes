@@ -1,0 +1,8 @@
+# Scripts shell rodam em Linux: SEMPRE LF, nunca CRLF (CRLF quebra o shebang)
+*.sh    text eol=lf
+*.bash  text eol=lf
+
+# Texto normal
+*.md    text
+*.gitignore text eol=lf
+*.gitattributes text eol=lf
